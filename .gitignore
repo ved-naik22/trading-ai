@@ -29,3 +29,6 @@ data/processed/
 
 # Logs
 *.log
+# Trading experiment outputs
+*_results.csv
+*_trades.csv
