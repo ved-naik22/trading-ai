@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+
+class BacktestPage extends StatelessWidget {
+  const BacktestPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text('Model Validation',
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text('Frozen D3 configuration',
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant)),
+        const SizedBox(height: 18),
+        _MetricCard('Target', '+0.40%'),
+        _MetricCard('Stop loss', '-0.20%'),
+        _MetricCard('Maximum holding', '30 minutes'),
+        _MetricCard('Model', 'Random Forest'),
+        _MetricCard('Validation', 'Walk-forward + locked holdout'),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Locked holdout summary',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+                const SizedBox(height: 14),
+                _Row('Trades', '59'),
+                _Row('Gross P&L', '+2.0749%'),
+                _Row('Profitable stocks', '4 / 6'),
+                _Row('Break-even assumed cost', '0.03517% / trade'),
+                const SizedBox(height: 12),
+                Text(
+                  'This is research data, not proof of live profitability. '
+                  'Paper trading must continue before real-money use.',
+                  style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MetricCard extends StatelessWidget {
+  final String label;
+  final String value;
+  const _MetricCard(this.label, this.value);
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        title: Text(label),
+        trailing:
+            Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
+      ),
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  final String a;
+  final String b;
+  const _Row(this.a, this.b);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(a),
+          Text(b, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+}

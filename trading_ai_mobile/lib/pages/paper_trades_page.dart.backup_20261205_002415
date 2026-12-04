@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+
+import '../models/trading_models.dart';
+import '../services/trading_service.dart';
+
+class PaperTradesPage extends StatefulWidget {
+  const PaperTradesPage({super.key});
+
+  @override
+  State<PaperTradesPage> createState() => _PaperTradesPageState();
+}
+
+class _PaperTradesPageState extends State<PaperTradesPage> {
+  late Future<List<PaperTrade>> _tradesFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Create the future only once.
+    _tradesFuture = TradingService().getPaperTrades();
+  }
+
+  Future<void> _refreshTrades() async {
+    setState(() {
+      _tradesFuture = TradingService().getPaperTrades();
+    });
+
+    await _tradesFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return RefreshIndicator(
+      onRefresh: _refreshTrades,
+      child: FutureBuilder<List<PaperTrade>>(
+        future: _tradesFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 220),
+                Center(child: CircularProgressIndicator()),
+                SizedBox(height: 16),
+                Center(child: Text('Loading paper trades...')),
+              ],
+            );
+          }
+
+          if (snapshot.hasError) {
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(24),
+              children: [
+                const SizedBox(height: 120),
+                const Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: Colors.red,
+                ),
+                const SizedBox(height: 12),
+                const Center(
+                  child: Text(
+                    'Unable to load paper trades.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Center(
+                  child: FilledButton.icon(
+                    onPressed: _refreshTrades,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Try again'),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          final trades = snapshot.data ?? <PaperTrade>[];
+
+          final total = trades.fold<double>(
+            0,
+            (sum, trade) => sum + trade.pnlPercent,
+          );
+
+          final wins = trades.where((trade) => trade.pnlPercent > 0).length;
+
+          final winRate = trades.isEmpty
+              ? 0.0
+              : wins / trades.length * 100;
+
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            children: [
+              Text(
+                'Paper Trading',
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Execution and result tracking',
+                style: TextStyle(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Pull down to refresh',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              Row(
+                children: [
+                  _Stat(
+                    label: 'P&L',
+                    value:
+                        '${total >= 0 ? '+' : ''}${total.toStringAsFixed(2)}%',
+                  ),
+                  const SizedBox(width: 8),
+                  _Stat(
+                    label: 'Win rate',
+                    value: '${winRate.toStringAsFixed(1)}%',
+                  ),
+                  const SizedBox(width: 8),
+                  _Stat(
+                    label: 'Trades',
+                    value: '${trades.length}',
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 24),
+
+              const Text(
+                'Recent Trades',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
+              if (trades.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.receipt_long_outlined,
+                          size: 40,
+                        ),
+                        SizedBox(height: 12),
+                        Text('No paper trades available.'),
+                      ],
+                    ),
+                  ),
+                ),
+
+              ...trades.map((trade) {
+                final positive = trade.pnlPercent >= 0;
+                final profitColor = positive ? Colors.green : Colors.red;
+
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.all(12),
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          profitColor.withValues(alpha: 0.12),
+                      child: Icon(
+                        trade.side == TradeSignal.buy
+                            ? Icons.trending_up
+                            : Icons.trending_down,
+                        color: trade.side == TradeSignal.buy
+                            ? Colors.green
+                            : Colors.red,
+                      ),
+                    ),
+                    title: Text(
+                      '${trade.symbol.replaceAll('.NS', '')} '
+                      '| ${trade.result}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${trade.entryTime} → ${trade.exitTime}\n'
+                        'Entry: INR ${trade.entry.toStringAsFixed(2)}\n'
+                        'Exit: INR ${trade.exit.toStringAsFixed(2)}',
+                      ),
+                    ),
+                    isThreeLine: true,
+                    trailing: Text(
+                      '${positive ? '+' : ''}'
+                      '${trade.pnlPercent.toStringAsFixed(2)}%',
+                      style: TextStyle(
+                        color: profitColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+
+              const SizedBox(height: 16),
+
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Text(
+                  'Note: The current paper-trading service uses demo data. '
+                  'These trades do not represent actual executed orders '
+                  'or verified live trading performance.',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _Stat({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Expanded(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: 15,
+            horizontal: 4,
+          ),
+          child: Column(
+            children: [
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

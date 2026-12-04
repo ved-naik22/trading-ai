@@ -1,0 +1,68 @@
+
+enum TradeSignal { buy, sell, noTrade }
+
+class Signal {
+  final String symbol;
+  final String time;
+  final double price;
+
+  // Null means the API has not supplied a BUY probability.
+  final double? buyProbability;
+
+  final double sellProbability;
+  final double threshold;
+  final TradeSignal signal;
+  final double? target;
+  final double? stopLoss;
+  final int maxHoldingMinutes;
+  final String reason;
+
+  const Signal({
+    required this.symbol,
+    required this.time,
+    required this.price,
+    this.buyProbability,
+    required this.sellProbability,
+    required this.threshold,
+    required this.signal,
+    this.target,
+    this.stopLoss,
+    required this.maxHoldingMinutes,
+    this.reason = '',
+  });
+
+  String get displayName => symbol.replaceAll('.NS', '');
+
+  String get signalText {
+    switch (signal) {
+      case TradeSignal.buy:
+        return 'BUY';
+      case TradeSignal.sell:
+        return 'SELL';
+      case TradeSignal.noTrade:
+        return 'NO TRADE';
+    }
+  }
+}
+
+class PaperTrade {
+  final String symbol;
+  final TradeSignal side;
+  final double entry;
+  final double exit;
+  final double pnlPercent;
+  final String result;
+  final String entryTime;
+  final String exitTime;
+
+  const PaperTrade({
+    required this.symbol,
+    required this.side,
+    required this.entry,
+    required this.exit,
+    required this.pnlPercent,
+    required this.result,
+    required this.entryTime,
+    required this.exitTime,
+  });
+}

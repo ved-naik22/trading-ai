@@ -92,3 +92,21 @@ Backtesting / Paper Trading
 
 Trade Analysis Report
 
+
+
+## Market-context research endpoint
+
+The backend now exposes `GET /api/market-context`. It attempts to retrieve
+daily snapshots for global index proxies, USD/INR, Brent crude, and India VIX
+through `yfinance`. Availability and timestamps are returned per instrument;
+Yahoo Finance data may be delayed, incomplete, or unavailable.
+
+GIFT Nifty and advances/declines are explicitly marked as not configured.
+They must not be guessed or silently substituted. Before adding any of these
+fields to model training, obtain a historical timestamped data source and
+align each observation to the exact prediction time to avoid future leakage.
+
+This endpoint is diagnostic only. It does not change the existing prediction
+model or guarantee prediction accuracy. The 98% precision objective is an
+experimental target, not a claimed result. Evaluate any model using walk-forward
+validation, a held-out test period, realistic costs, and sufficient trade samples.

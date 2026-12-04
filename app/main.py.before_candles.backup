@@ -1,0 +1,225 @@
+"""
+Trading AI - FastAPI Backend
+
+Connects the existing Python prediction model to the Flutter application.
+
+Endpoints:
+    GET /                  API information
+    GET /health            Backend health check
+    GET /api/stocks        Supported stocks
+    GET /api/signals/{symbol}
+                           Generate a model prediction
+    GET /docs              Interactive API documentation
+"""
+
+from dataclasses import asdict, is_dataclass
+from datetime import date, datetime
+from enum import Enum
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.models.live_predictor import SYMBOLS, predict_stock
+from app.models.market_context import get_market_context
+
+
+app = FastAPI(
+    title="Trading AI API",
+    description=(
+        "Backend for the Trading AI application. "
+        "Provides stock predictions using the existing Python model."
+    ),
+    version="1.0.0",
+)
+
+
+# Development configuration.
+# Restrict this to your required origins before production deployment.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["GET"],
+    allow_headers=["*"],
+)
+
+
+def make_json_safe(value: Any) -> Any:
+    """Convert common Python objects into JSON-compatible values."""
+
+    if is_dataclass(value) and not isinstance(value, type):
+        return make_json_safe(asdict(value))
+
+    if isinstance(value, dict):
+        return {
+            str(key): make_json_safe(item)
+            for key, item in value.items()
+        }
+
+    if isinstance(value, (list, tuple)):
+        return [make_json_safe(item) for item in value]
+
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+
+    if isinstance(value, Enum):
+        return value.value
+
+    # Handle NumPy scalar values without requiring NumPy here.
+    if hasattr(value, "item") and callable(value.item):
+        try:
+            return make_json_safe(value.item())
+        except (ValueError, TypeError):
+            pass
+
+    # Convert pandas Timestamp and similar objects.
+    if hasattr(value, "isoformat") and callable(value.isoformat):
+        try:
+            return value.isoformat()
+        except (ValueError, TypeError):
+            pass
+
+    return value
+
+
+@app.get("/")
+def root():
+    """Return basic API information."""
+
+    return {
+        "name": "Trading AI API",
+        "version": "1.0.0",
+        "status": "running",
+        "documentation": "/docs",
+        "health_check": "/health",
+    }
+
+
+@app.get("/health")
+def health_check():
+    """Check whether the backend and predictor import are available."""
+
+    return {
+        "status": "healthy",
+        "predictor_imported": True,
+        "supported_stock_count": len(SYMBOLS),
+    }
+
+
+@app.get("/api/stocks")
+def get_stocks():
+    """Return the stocks supported by the current prediction model."""
+
+    return {
+        "count": len(SYMBOLS),
+        "stocks": [
+            {
+                "symbol": symbol,
+                "ticker": ticker,
+            }
+            for symbol, ticker in SYMBOLS.items()
+        ],
+    }
+
+
+
+
+@app.get("/api/market-context")
+def market_context():
+    """
+    Return a diagnostic snapshot of global-market proxies and India VIX.
+
+    This endpoint does not generate or modify BUY/SELL signals. GIFT Nifty
+    and advances/declines remain explicitly unconfigured until a suitable
+    historical, timestamped data provider is selected.
+    """
+    try:
+        return {
+            "success": True,
+            "market_context": get_market_context(),
+        }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "Market context could not be retrieved.",
+                "reason": str(exc),
+            },
+        ) from exc
+
+
+@app.get("/api/signals/{symbol}")
+def get_signal(symbol: str):
+    """
+    Generate a prediction for one supported stock.
+
+    This calls the existing model. It does not place any orders.
+    Model execution can take time because the current predictor
+    downloads historical data and trains a model for each request.
+    """
+
+    symbol = symbol.strip().upper()
+
+    if symbol not in SYMBOLS:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "error": "Unsupported stock symbol",
+                "requested_symbol": symbol,
+                "supported_symbols": list(SYMBOLS.keys()),
+            },
+        )
+
+    ticker = SYMBOLS[symbol]
+
+    try:
+        # Use the existing prediction system.
+        result = predict_stock(symbol, ticker)
+
+        if result is None:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "The prediction model returned no result. "
+                    "Check market-data availability and model requirements."
+                ),
+            )
+
+        result_data = make_json_safe(result)
+
+        if not isinstance(result_data, dict):
+            raise HTTPException(
+                status_code=502,
+                detail="The prediction model returned an unexpected result.",
+            )
+
+        return {
+            "success": True,
+            "symbol": symbol,
+            "ticker": ticker,
+            "data_source_note": (
+                "The existing predictor uses Yahoo Finance historical "
+                "hourly data. This endpoint does not guarantee real-time "
+                "quotes or profitable predictions."
+            ),
+            "signal": result_data,
+        }
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        # Do not invent a signal if the model or data provider fails.
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "Prediction could not be generated.",
+                "symbol": symbol,
+                "reason": str(exc),
+                "suggestion": (
+                    "Check your internet connection, Yahoo Finance data "
+                    "availability, and the Python terminal for details."
+                ),
+            },
+        ) from exc
